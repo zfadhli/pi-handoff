@@ -94,17 +94,19 @@ test('readActiveModel returns undefined for a missing settings file', async () =
   assert.equal(readActiveModel(settingsPath), undefined)
 })
 
-test('readActiveModel returns undefined without both non-empty fields', async () => {
-  const missingModel = await fixtureSettingsPath(JSON.stringify({ defaultProvider: 'deepseek' }))
-  assert.equal(readActiveModel(missingModel), undefined)
+test('readActiveModel returns partial fields when only one setting is present', async () => {
+  const providerOnly = await fixtureSettingsPath(JSON.stringify({ defaultProvider: 'deepseek' }))
+  assert.deepEqual(readActiveModel(providerOnly), { provider: 'deepseek' })
   const emptyModel = await fixtureSettingsPath(
     JSON.stringify({ defaultProvider: 'deepseek', defaultModel: '' }),
   )
-  assert.equal(readActiveModel(emptyModel), undefined)
-  const missingProvider = await fixtureSettingsPath(
-    JSON.stringify({ defaultModel: 'deepseek-v4-pro' }),
+  assert.deepEqual(readActiveModel(emptyModel), { provider: 'deepseek' })
+  const modelOnly = await fixtureSettingsPath(JSON.stringify({ defaultModel: 'deepseek-v4-pro' }))
+  assert.deepEqual(readActiveModel(modelOnly), { modelId: 'deepseek-v4-pro' })
+  const neither = await fixtureSettingsPath(
+    JSON.stringify({ defaultProvider: '', defaultModel: 42 }),
   )
-  assert.equal(readActiveModel(missingProvider), undefined)
+  assert.equal(readActiveModel(neither), undefined)
 })
 
 test('readActiveModel throws on malformed JSON naming the path', async () => {
@@ -166,6 +168,30 @@ test('resolveModel explicit modelId overrides the settings model field by field'
   )
   assert.deepEqual(resolveModel(models, { modelId: 'deepseek-v4-pro', settingsPath }), {
     provider: 'deepseek',
+    modelId: 'deepseek-v4-pro',
+  })
+})
+
+test('resolveModel keeps a settings provider when only defaultProvider is set', async () => {
+  const models = createServiceModels(await fixtureAuthPath())
+  const settingsPath = await fixtureSettingsPath(JSON.stringify({ defaultProvider: 'deepseek' }))
+  assert.deepEqual(resolveModel(models, { modelId: 'deepseek-v4-pro', settingsPath }), {
+    provider: 'deepseek',
+    modelId: 'deepseek-v4-pro',
+  })
+})
+
+test('resolveModel keeps a settings model when only defaultModel is set', async () => {
+  const models = createServiceModels(await fixtureAuthPath())
+  const settingsPath = await fixtureSettingsPath(
+    JSON.stringify({ defaultModel: 'deepseek-v4-pro' }),
+  )
+  assert.deepEqual(resolveModel(models, { providerId: 'deepseek', settingsPath }), {
+    provider: 'deepseek',
+    modelId: 'deepseek-v4-pro',
+  })
+  assert.deepEqual(resolveModel(models, { settingsPath }), {
+    provider: DEFAULT_PROVIDER,
     modelId: 'deepseek-v4-pro',
   })
 })

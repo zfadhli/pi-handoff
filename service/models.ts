@@ -30,7 +30,7 @@ export function createServiceModels(authPath = defaultAuthPath()): MutableModels
 
 export function readActiveModel(
   settingsPath: string,
-): { provider: string; modelId: string } | undefined {
+): { provider?: string; modelId?: string } | undefined {
   let raw: string
   try {
     raw = readFileSync(settingsPath, 'utf8')
@@ -49,11 +49,12 @@ export function readActiveModel(
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
     throw new Error(`Settings file ${settingsPath} must contain a JSON object`)
   const settings = parsed as { defaultProvider?: unknown; defaultModel?: unknown }
-  const provider = settings.defaultProvider
-  const modelId = settings.defaultModel
-  if (typeof provider !== 'string' || provider === '') return undefined
-  if (typeof modelId !== 'string' || modelId === '') return undefined
-  return { provider, modelId }
+  const active: { provider?: string; modelId?: string } = {}
+  if (typeof settings.defaultProvider === 'string' && settings.defaultProvider !== '')
+    active.provider = settings.defaultProvider
+  if (typeof settings.defaultModel === 'string' && settings.defaultModel !== '')
+    active.modelId = settings.defaultModel
+  return active.provider === undefined && active.modelId === undefined ? undefined : active
 }
 
 export function resolveModel(
