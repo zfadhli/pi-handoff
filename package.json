@@ -1,6 +1,6 @@
 {
   "name": "pi-handoff",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Compact the session into a handoff document for another agent",
   "keywords": [
     "pi",
@@ -12,13 +12,15 @@
   "files": [
     "index.ts",
     "logic.ts",
+    "handler.ts",
     "README.md",
     "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node --test tests/*.test.ts",
     "format": "biome format --write .",
-    "format:check": "biome format ."
+    "format:check": "biome format .",
+    "typecheck": "tsc --noEmit"
   },
   "pi": {
     "changelogPath": "./CHANGELOG.md",
@@ -34,6 +36,10 @@
     "node": ">=22.19.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.14"
+    "@biomejs/biome": "2.5.14",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@types/node": "^22.20.8",
+    "typescript": "5.9.3"
   }
 }
