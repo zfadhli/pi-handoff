@@ -4,7 +4,6 @@ export interface SessionContextMessage {
   role:
     | 'user'
     | 'assistant'
-    | 'assistantThinking'
     | 'assistantToolCalls'
     | 'toolResult'
     | 'custom'
@@ -17,7 +16,8 @@ export interface SessionContextMessage {
 // (dist/core/messages.js + dist/core/compaction/utils.js): one
 // SessionContextMessage per serialized part. User/toolResult/custom text
 // blocks join with "" (contentText sep), assistant text blocks with "\n",
-// thinking blocks emit a separate part joined with "\n", toolCall blocks
+// thinking blocks are omitted (pi 1.10 serializeConversation drops them),
+// toolCall blocks
 // emit `name(k=JSON(v), ...)` joined with "; ". bashExecution entries render
 // via bashExecutionToText as user text. Prefixes copied verbatim from pi's
 // messages.js.
@@ -57,25 +57,31 @@ function bashExecutionToText(msg: Entry): string {
   } else if (msg.exitCode !== null && msg.exitCode !== undefined && msg.exitCode !== 0) {
     text += `\n\nCommand exited with code ${msg.exitCode}`
   }
-  if (msg.truncated && msg.fullOutputPath) {
-    text += `\n\n[Output truncated. Full output: ${msg.fullOutputPath}]`
+  if (msg.truncated) {
+    text += `\n\n[${bashTruncationNote(msg)}]`
   }
   return text
 }
 
-// pi serializeConversation assistant branch: thinking parts, text part (only
-// when a text block exists), tool-call parts with JSON args.
+// pi messages.js bashTruncationNote, verbatim.
+function bashTruncationNote(msg: Entry): string {
+  if (msg.fullOutputPath) return `Output truncated. Full output: ${msg.fullOutputPath}`
+  if (msg.fullOutputError)
+    return `Output truncated. Could not save the full output: ${msg.fullOutputError}`
+  return 'Output truncated'
+}
+
+// pi serializeConversation assistant branch: text part (only when a text
+// block exists), tool-call parts with JSON args. Thinking blocks are
+// omitted (pi 1.10).
 function renderAssistant(content: unknown): SessionContextMessage[] {
   if (typeof content === 'string') return content ? [{ role: 'assistant', text: content }] : []
   if (!Array.isArray(content)) return []
-  const thinkingParts: string[] = []
   const toolCalls: string[] = []
   let hasText = false
   for (const block of content) {
     if (!block || typeof block !== 'object') continue
-    if (block.type === 'thinking') {
-      thinkingParts.push(block.thinking)
-    } else if (block.type === 'toolCall') {
+    if (block.type === 'toolCall') {
       const args =
         block.arguments != null && typeof block.arguments === 'object' ? block.arguments : {}
       const argsStr = Object.entries(args)
@@ -87,8 +93,6 @@ function renderAssistant(content: unknown): SessionContextMessage[] {
     }
   }
   const out: SessionContextMessage[] = []
-  if (thinkingParts.length > 0)
-    out.push({ role: 'assistantThinking', text: thinkingParts.join('\n') })
   if (hasText) out.push({ role: 'assistant', text: contentText(content, '\n') })
   if (toolCalls.length > 0) out.push({ role: 'assistantToolCalls', text: toolCalls.join('; ') })
   return out

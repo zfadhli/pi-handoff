@@ -60,7 +60,6 @@ test('pi-written compaction fixture: summary first, kept range, post-compaction 
     { role: 'user', text: 'Reply with exactly: second turn done' },
     { role: 'assistant', text: 'second turn done' },
     { role: 'user', text: 'Reply with exactly: after compaction' },
-    { role: 'assistantThinking', text: ' ' },
     { role: 'assistant', text: 'after compaction' },
   ])
   assert.ok(!messages.some((m) => m.text.includes('Reply with exactly: hello fixture')))
@@ -90,10 +89,37 @@ test('bashExecution entries render as user text; excluded runs are dropped', () 
   ])
 })
 
-test('assistant thinking, text, and tool calls split; multi-text joins with ""', () => {
+test('thinking-only assistant blocks emit nothing', () => {
+  const jsonl =
+    '{"type":"session","version":3,"id":"s1","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/repo"}\n' +
+    '{"type":"message","id":"a1","parentId":null,"timestamp":"2026-01-01T00:00:01.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"silent plan"}]}}'
+  assert.deepEqual(buildSessionContext(jsonl), [])
+})
+
+test('truncated bashExecution without fullOutputPath notes plain truncation', () => {
+  const jsonl =
+    '{"type":"session","version":3,"id":"s1","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/repo"}\n' +
+    '{"type":"message","id":"b1","parentId":null,"timestamp":"2026-01-01T00:00:01.000Z","message":{"role":"bashExecution","command":"tail","output":"partial","exitCode":0,"cancelled":false,"truncated":true,"timestamp":1767225601000}}'
+  assert.deepEqual(buildSessionContext(jsonl), [
+    { role: 'user', text: 'Ran `tail`\n```\npartial\n```\n\n[Output truncated]' },
+  ])
+})
+
+test('truncated bashExecution with fullOutputError notes the save failure', () => {
+  const jsonl =
+    '{"type":"session","version":3,"id":"s1","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/repo"}\n' +
+    '{"type":"message","id":"b1","parentId":null,"timestamp":"2026-01-01T00:00:01.000Z","message":{"role":"bashExecution","command":"tail","output":"partial","exitCode":0,"cancelled":false,"truncated":true,"fullOutputError":"EACCES: permission denied","timestamp":1767225601000}}'
+  assert.deepEqual(buildSessionContext(jsonl), [
+    {
+      role: 'user',
+      text: 'Ran `tail`\n```\npartial\n```\n\n[Output truncated. Could not save the full output: EACCES: permission denied]',
+    },
+  ])
+})
+
+test('assistant thinking is dropped; only text and tool-call parts remain', () => {
   assert.deepEqual(buildSessionContext(fixture('assistant-rich.jsonl')), [
     { role: 'user', text: 'Hello world' },
-    { role: 'assistantThinking', text: 'plan: read then edit\nalso check tests' },
     { role: 'assistant', text: "I'll start.\nReading now." },
     { role: 'assistantToolCalls', text: 'read(path="a.ts"); edit(path="a.ts", edits=2, tag="x")' },
     { role: 'toolResult', text: 'line1line2' },

@@ -5,12 +5,12 @@ import type { SessionContextMessage } from '../session-context.ts'
 import { buildGenerationInput, finalizePrompt, serializeMessages } from '../prompt.ts'
 
 test('serializeMessages renders the mixed transcript like pi serializeConversation', () => {
-  // pi emits separate [Assistant thinking] / [Assistant] / [Assistant tool calls]
-  // parts; tool args render as name(k=JSON). Multi-text user/toolResult content
-  // arrives already joined with "" by session-context (pi contentText sep).
+  // pi 1.10 omits thinking and emits separate [Assistant] /
+  // [Assistant tool calls] parts; tool args render as name(k=JSON). Multi-text
+  // user/toolResult content arrives already joined with "" by session-context
+  // (pi contentText sep).
   const messages: SessionContextMessage[] = [
     { role: 'user', text: 'Add retries to the fetch call' },
-    { role: 'assistantThinking', text: 'Let me check the code.' },
     { role: 'assistant', text: 'Read the file first.' },
     { role: 'assistantToolCalls', text: 'read(path="src/fetch.ts")' },
     { role: 'toolResult', text: 'const x = fetch(url)' },
@@ -23,13 +23,25 @@ test('serializeMessages renders the mixed transcript like pi serializeConversati
   assert.equal(
     serializeMessages(messages),
     '[User]: Add retries to the fetch call\n\n' +
-      '[Assistant thinking]: Let me check the code.\n\n' +
       '[Assistant]: Read the file first.\n\n' +
       '[Assistant tool calls]: read(path="src/fetch.ts")\n\n' +
       '[Tool result]: const x = fetch(url)\n\n' +
       '[User]: Ran `ls`\n```\nout\n```\n\n' +
       '[User]: The conversation history before this point was compacted into the following summary:\n\n<summary>\nOld work.\n</summary>',
   )
+})
+
+test('tool results truncate without splitting a surrogate pair', () => {
+  // 😀 is a surrogate pair; the 2000 cut lands inside it, so pi's sliceHead
+  // drops the trailing high surrogate: 1999 a's survive and the marker still
+  // counts full length minus 2000.
+  const text = 'a'.repeat(1999) + '\u{1F600}' + 'tail'
+  const out = serializeMessages([{ role: 'toolResult', text }])
+  assert.equal(
+    out,
+    `[Tool result]: ${'a'.repeat(1999)}\n\n[... ${text.length - 2000} more characters truncated]`,
+  )
+  assert.ok(!/[\uD800-\uDFFF]/.test(out), 'no lone surrogate in output')
 })
 
 test('buildGenerationInput matches the extension inline template', () => {
