@@ -3,6 +3,7 @@
  * extension alias resolution.
  */
 
+import { promises as fsp } from 'node:fs'
 import type { ExtensionCommandContext, SessionHeader } from '@earendil-works/pi-coding-agent'
 
 export const SYSTEM_PROMPT = `You are a context transfer assistant. Given a conversation history and the user's goal for a new thread, generate a focused prompt that:
@@ -44,6 +45,41 @@ We've been working on X. Key decisions:
 Files involved:
 - path/to/file1.ts
 - path/to/file2.ts`
+
+const HEADER_CHUNK_SIZE = 64 * 1024
+
+/**
+ * Read and parse the first line of a session file (its SessionHeader entry).
+ * Reads incrementally with node:fs only, so it works cross-platform. Returns
+ * null on missing/unreadable files, empty files, and malformed JSON.
+ */
+export async function readSessionHeader(file: string): Promise<SessionHeader | null> {
+  try {
+    const handle = await fsp.open(file, 'r')
+    try {
+      const chunk = Buffer.alloc(HEADER_CHUNK_SIZE)
+      const pieces: Buffer[] = []
+      for (;;) {
+        const { bytesRead } = await handle.read(chunk, 0, HEADER_CHUNK_SIZE, null)
+        if (bytesRead === 0) break
+        const newline = chunk.subarray(0, bytesRead).indexOf(0x0a)
+        if (newline !== -1) {
+          pieces.push(chunk.subarray(0, newline))
+          break
+        }
+        pieces.push(Buffer.from(chunk.subarray(0, bytesRead)))
+      }
+      const line = Buffer.concat(pieces).toString('utf8')
+      if (line.trim() === '') return null
+      const parsed: unknown = JSON.parse(line)
+      return typeof parsed === 'object' && parsed !== null ? (parsed as SessionHeader) : null
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return null
+  }
+}
 
 /** Current session file first, then each ancestor via its header's parentSession. */
 export async function collectSessionChain(

@@ -11,22 +11,18 @@
  *
  * Post-switch UI work runs inside `newSession({ withSession })`: pre-replacement
  * `ctx` is invalidated after a session switch and throws on use. Generation uses
- * `ctx.modelRegistry.complete()`, and the branch is read compaction-aware via
- * `buildContextEntries()` so compacted sessions hand off real context.
+ * `ctx.modelRegistry.complete()`, and the branch is read through pi's 1.10
+ * session projection so context edits and compaction are honored.
  */
 
 import { type Message, uuidv7 } from '@earendil-works/pi-ai'
-import type { ExtensionAPI, SessionHeader } from '@earendil-works/pi-coding-agent'
-import {
-  BorderedLoader,
-  convertToLlm,
-  serializeConversation,
-  sessionEntryToContextMessages,
-} from '@earendil-works/pi-coding-agent'
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
+import { BorderedLoader, convertToLlm, serializeConversation } from '@earendil-works/pi-coding-agent'
 import {
   buildHandoffSession,
   collectSessionChain,
   handoffGeneration,
+  readSessionHeader,
   sessionHistorySection,
 } from './logic.js'
 
@@ -44,10 +40,8 @@ export default function handoff(pi: ExtensionAPI): void {
       }
       const goal = args.trim() || undefined
 
-      // Compaction-aware leaf path, so a compacted session still hands off real context.
-      const messages = ctx.sessionManager
-        .buildContextEntries()
-        .flatMap(sessionEntryToContextMessages)
+      // pi 1.10 projection: honors context_edit replacements/omissions and compaction systemMessage.
+      const messages = ctx.sessionManager.buildSessionProjection().messages
       if (messages.length === 0) {
         ctx.ui.notify('No conversation to hand off', 'error')
         return
@@ -56,16 +50,7 @@ export default function handoff(pi: ExtensionAPI): void {
       const conversationText = serializeConversation(convertToLlm(messages))
       const currentSessionFile = ctx.sessionManager.getSessionFile()
 
-      const readHeader = async (file: string): Promise<SessionHeader | null> => {
-        try {
-          const { stdout } = await pi.exec('head', ['-1', file])
-          return JSON.parse(stdout) as SessionHeader
-        } catch {
-          return null
-        }
-      }
-
-      const sessionChain = await collectSessionChain(currentSessionFile, readHeader)
+      const sessionChain = await collectSessionChain(currentSessionFile, readSessionHeader)
 
       const result = await ctx.ui.custom<{ text: string | null; error?: string }>(
         (tui, theme, _kb, done) => {

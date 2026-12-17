@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { promises as fsp } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import type { SessionHeader } from '@earendil-works/pi-coding-agent'
 import {
@@ -7,8 +10,72 @@ import {
   buildHandoffSession,
   collectSessionChain,
   handoffGeneration,
+  readSessionHeader,
   sessionHistorySection,
 } from '../logic.ts'
+
+async function withTempFile(
+  name: string,
+  content: string | undefined,
+  fn: (file: string) => Promise<void>,
+): Promise<void> {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'handoff-test-'))
+  const file = path.join(dir, name)
+  try {
+    if (content !== undefined) await fsp.writeFile(file, content)
+    await fn(file)
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true })
+  }
+}
+
+const sampleHeader = {
+  type: 'session',
+  id: 'h1',
+  timestamp: '2025-01-01T00:00:00Z',
+  cwd: '/repo',
+  parentSession: '/s/parent.jsonl',
+} satisfies SessionHeader
+
+test('readSessionHeader parses the header line and ignores later entries', async () => {
+  await withTempFile('s.jsonl', `${JSON.stringify(sampleHeader)}\n{"type":"message"}\n`, async (file) => {
+    assert.deepEqual(await readSessionHeader(file), sampleHeader)
+  })
+})
+
+test('readSessionHeader parses a first line longer than one read chunk', async () => {
+  const longHeader = { ...sampleHeader, padding: 'x'.repeat(100 * 1024) }
+  await withTempFile('s.jsonl', `${JSON.stringify(longHeader)}\n{"type":"message"}\n`, async (file) => {
+    const parsed = await readSessionHeader(file)
+    assert.ok(parsed)
+    assert.equal(parsed.id, 'h1')
+    assert.equal((parsed as { padding?: string }).padding?.length, 100 * 1024)
+  })
+})
+
+test('readSessionHeader parses a header-only file without a trailing newline', async () => {
+  await withTempFile('s.jsonl', JSON.stringify(sampleHeader), async (file) => {
+    assert.deepEqual(await readSessionHeader(file), sampleHeader)
+  })
+})
+
+test('readSessionHeader returns null for a missing file', async () => {
+  await withTempFile('s.jsonl', undefined, async (file) => {
+    assert.equal(await readSessionHeader(file), null)
+  })
+})
+
+test('readSessionHeader returns null for malformed JSON', async () => {
+  await withTempFile('s.jsonl', 'not json at all\n{"type":"message"}\n', async (file) => {
+    assert.equal(await readSessionHeader(file), null)
+  })
+})
+
+test('readSessionHeader returns null for an empty file', async () => {
+  await withTempFile('s.jsonl', '', async (file) => {
+    assert.equal(await readSessionHeader(file), null)
+  })
+})
 
 test('session chain walks ancestors, newest first, and survives cycles', async () => {
   const headers: Record<string, SessionHeader | undefined> = {
