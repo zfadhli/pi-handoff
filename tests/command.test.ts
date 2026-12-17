@@ -30,6 +30,7 @@ interface FixtureOptions {
   generate?: (input: HandoffGenerateInput) => Promise<HandoffGenerationOutcome>
   editorResult?: string | undefined
   newSessionMode?: 'ok' | 'cancelled' | 'throws'
+  newSessionModes?: ('ok' | 'cancelled' | 'throws')[]
   estimateText?: (text: string) => number
   serializedText?: string
   auditThrows?: boolean
@@ -81,7 +82,7 @@ function makeFixture(options: FixtureOptions = {}) {
   }
   const sessionFile = 'sessionFile' in options ? options.sessionFile : '/s/current.jsonl'
   const editorResult = 'editorResult' in options ? options.editorResult : 'EDITED PROMPT'
-  const newSessionMode = options.newSessionMode ?? 'ok'
+  const newSessionModes = [...(options.newSessionModes ?? [options.newSessionMode ?? 'ok'])]
 
   const ctx = {
     mode: options.mode ?? 'tui',
@@ -104,6 +105,7 @@ function makeFixture(options: FixtureOptions = {}) {
     },
     newSession: async (opts: Record<string, unknown>) => {
       newSessionOptions = opts
+      const newSessionMode = newSessionModes.shift() ?? 'ok'
       if (newSessionMode === 'throws') throw new Error('switch exploded')
       if (newSessionMode === 'cancelled') return { cancelled: true }
       const setup = opts.setup as
@@ -242,7 +244,10 @@ test('length stopReason via handoffResponseOutcome notifies Handoff failed', asy
   await f.run()
   assert.equal(f.notifications.length, 1)
   assert.equal(f.notifications[0].level, 'error')
-  assert.match(f.notifications[0].message, /^Handoff failed: Response was truncated/)
+  assert.match(
+    f.notifications[0].message,
+    /^Handoff failed: Response was truncated \(stop reason: length\)/,
+  )
   assert.equal(f.editorCalls.length, 0)
   assert.equal(f.newSessionOptions, undefined)
   assert.equal(f.auditCalls.length, 0)
@@ -333,6 +338,17 @@ test('newSession cancelled notifies and runs no setup or audit', async () => {
   assert.deepEqual(f.order, [])
   assert.equal(f.setupEntries.length, 0)
   assert.equal(f.auditCalls.length, 0)
+})
+
+test('cancelled newSession writes no audit; retry records exactly one audit entry', async () => {
+  const f = makeFixture({ newSessionModes: ['cancelled', 'ok'] })
+  await f.run()
+  assert.equal(f.auditCalls.length, 0)
+  await f.run()
+  assert.equal(f.auditCalls.length, 1)
+  assert.deepEqual(f.auditCalls[0].sessionFile, '/s/current.jsonl')
+  assert.deepEqual(f.order, ['setup', 'withSession', 'audit'])
+  assert.deepEqual(f.notifications, [{ message: 'New session cancelled', level: 'info' }])
 })
 
 test('newSession throw rejects the command and writes no audit', async () => {

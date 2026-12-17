@@ -349,6 +349,8 @@ test('handoffResponseOutcome maps length to a truncated error with retry guidanc
   assert.equal(outcome.status, 'error')
   if (outcome.status !== 'error') return
   assert.match(outcome.message, /truncat/i)
+  assert.match(outcome.message, /stop reason/i)
+  assert.match(outcome.message, /length/i)
   assert.match(outcome.message, /retry/i)
   assert.match(outcome.message, /larger output limit/i)
 })

@@ -135,7 +135,7 @@ export function handoffResponseOutcome(response: HandoffResponseLike): HandoffGe
     return {
       status: 'error',
       message:
-        'Response was truncated. Retry the handoff or use a model with a larger output limit.',
+        'Response was truncated (stop reason: length). Retry the handoff or use a model with a larger output limit.',
     }
   }
   const text = response.content
