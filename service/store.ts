@@ -186,10 +186,7 @@ export class HandoffStore {
     const answer = settled.answer
     if (answer === undefined)
       throw new Error(`settled submission has no answer entry: ${String(id)}`)
-    const entry = await conversation.commit(
-      (tx) => tx.entry(AssistantEntry, answer),
-      this.context,
-    )
+    const entry = await conversation.commit((tx) => tx.entry(AssistantEntry, answer), this.context)
     if (entry === undefined) throw new Error(`answer entry not found for submission: ${String(id)}`)
     return { status: 'done', text: renderAssistantText(entry.model) }
   }

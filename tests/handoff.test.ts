@@ -38,19 +38,27 @@ const sampleHeader = {
 } satisfies SessionHeader
 
 test('readSessionHeader parses the header line and ignores later entries', async () => {
-  await withTempFile('s.jsonl', `${JSON.stringify(sampleHeader)}\n{"type":"message"}\n`, async (file) => {
-    assert.deepEqual(await readSessionHeader(file), sampleHeader)
-  })
+  await withTempFile(
+    's.jsonl',
+    `${JSON.stringify(sampleHeader)}\n{"type":"message"}\n`,
+    async (file) => {
+      assert.deepEqual(await readSessionHeader(file), sampleHeader)
+    },
+  )
 })
 
 test('readSessionHeader parses a first line longer than one read chunk', async () => {
   const longHeader = { ...sampleHeader, padding: 'x'.repeat(100 * 1024) }
-  await withTempFile('s.jsonl', `${JSON.stringify(longHeader)}\n{"type":"message"}\n`, async (file) => {
-    const parsed = await readSessionHeader(file)
-    assert.ok(parsed)
-    assert.equal(parsed.id, 'h1')
-    assert.equal((parsed as { padding?: string }).padding?.length, 100 * 1024)
-  })
+  await withTempFile(
+    's.jsonl',
+    `${JSON.stringify(longHeader)}\n{"type":"message"}\n`,
+    async (file) => {
+      const parsed = await readSessionHeader(file)
+      assert.ok(parsed)
+      assert.equal(parsed.id, 'h1')
+      assert.equal((parsed as { padding?: string }).padding?.length, 100 * 1024)
+    },
+  )
 })
 
 test('readSessionHeader parses a header-only file without a trailing newline', async () => {

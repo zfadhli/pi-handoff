@@ -109,23 +109,29 @@ test('readActiveModel returns undefined without both non-empty fields', async ()
 
 test('readActiveModel throws on malformed JSON naming the path', async () => {
   const settingsPath = await fixtureSettingsPath('{ not json')
-  assert.throws(() => readActiveModel(settingsPath), (error: unknown) => {
-    assert.ok(error instanceof Error)
-    assert.ok(error.message.includes(settingsPath), 'error names the settings path')
-    assert.match(error.message, /Invalid JSON/)
-    return true
-  })
+  assert.throws(
+    () => readActiveModel(settingsPath),
+    (error: unknown) => {
+      assert.ok(error instanceof Error)
+      assert.ok(error.message.includes(settingsPath), 'error names the settings path')
+      assert.match(error.message, /Invalid JSON/)
+      return true
+    },
+  )
 })
 
 test('readActiveModel throws when settings JSON is not an object', async () => {
   for (const body of ['[1,2]', '"a string"', 'null', '42']) {
     const settingsPath = await fixtureSettingsPath(body)
-    assert.throws(() => readActiveModel(settingsPath), (error: unknown) => {
-      assert.ok(error instanceof Error)
-      assert.ok(error.message.includes(settingsPath), 'error names the settings path')
-      assert.match(error.message, /JSON object/)
-      return true
-    })
+    assert.throws(
+      () => readActiveModel(settingsPath),
+      (error: unknown) => {
+        assert.ok(error instanceof Error)
+        assert.ok(error.message.includes(settingsPath), 'error names the settings path')
+        assert.match(error.message, /JSON object/)
+        return true
+      },
+    )
   }
 })
 
@@ -201,23 +207,29 @@ test('resolveModel modelId alone falls back to DEFAULT_PROVIDER without settings
 test('resolveModel errors with --model and the settings path when no model is resolvable', async () => {
   const models = createServiceModels(await fixtureAuthPath())
   const settingsPath = join(tmpdir(), 'service-settings-absent-', 'settings.json')
-  assert.throws(() => resolveModel(models, { settingsPath }), (error: unknown) => {
-    assert.ok(error instanceof Error)
-    assert.ok(error.message.includes('--model'), 'error names --model')
-    assert.ok(error.message.includes(settingsPath), 'error names the settings path')
-    return true
-  })
+  assert.throws(
+    () => resolveModel(models, { settingsPath }),
+    (error: unknown) => {
+      assert.ok(error instanceof Error)
+      assert.ok(error.message.includes('--model'), 'error names --model')
+      assert.ok(error.message.includes(settingsPath), 'error names the settings path')
+      return true
+    },
+  )
 })
 
 test('resolveModel errors when the settings file has no defaultModel', async () => {
   const models = createServiceModels(await fixtureAuthPath())
   const settingsPath = await fixtureSettingsPath(JSON.stringify({ defaultProvider: 'opencode-go' }))
-  assert.throws(() => resolveModel(models, { providerId: 'opencode-go', settingsPath }), (error: unknown) => {
-    assert.ok(error instanceof Error)
-    assert.ok(error.message.includes('--model'), 'error names --model')
-    assert.ok(error.message.includes(settingsPath), 'error names the settings path')
-    return true
-  })
+  assert.throws(
+    () => resolveModel(models, { providerId: 'opencode-go', settingsPath }),
+    (error: unknown) => {
+      assert.ok(error instanceof Error)
+      assert.ok(error.message.includes('--model'), 'error names --model')
+      assert.ok(error.message.includes(settingsPath), 'error names the settings path')
+      return true
+    },
+  )
 })
 
 test('resolveModel honors an explicit valid modelId', async () => {
@@ -262,11 +274,14 @@ test('settings model unknown for the provider throws and lists available models'
   const settingsPath = await fixtureSettingsPath(
     JSON.stringify({ defaultProvider: 'deepseek', defaultModel: 'no-such-model' }),
   )
-  assert.throws(() => resolveModel(models, { settingsPath }), (error: unknown) => {
-    assert.ok(error instanceof Error)
-    assert.match(error.message, /no-such-model/)
-    assert.match(error.message, /Available models/)
-    assert.ok(error.message.includes('deepseek-flash'), 'lists a real deepseek model')
-    return true
-  })
+  assert.throws(
+    () => resolveModel(models, { settingsPath }),
+    (error: unknown) => {
+      assert.ok(error instanceof Error)
+      assert.match(error.message, /no-such-model/)
+      assert.match(error.message, /Available models/)
+      assert.ok(error.message.includes('deepseek-flash'), 'lists a real deepseek model')
+      return true
+    },
+  )
 })

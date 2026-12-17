@@ -17,7 +17,11 @@
 
 import { type Message, uuidv7 } from '@earendil-works/pi-ai'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
-import { BorderedLoader, convertToLlm, serializeConversation } from '@earendil-works/pi-coding-agent'
+import {
+  BorderedLoader,
+  convertToLlm,
+  serializeConversation,
+} from '@earendil-works/pi-coding-agent'
 import {
   buildHandoffSession,
   collectSessionChain,
