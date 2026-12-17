@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { MutableModels } from '@earendil-works/pi-ai/models'
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { collectSessionChain, sessionHistorySection } from '../logic.ts'
+import { collectSessionChain, readSessionHeader, sessionHistorySection } from '../logic.ts'
 import { createServiceModels, resolveModel } from './models.ts'
 import { buildGenerationInput, finalizePrompt, serializeMessages } from './prompt.ts'
 import { readSessionContext, readSessionLeafId } from './session-context.ts'
@@ -13,6 +12,7 @@ import { HandoffStore } from './store.ts'
 export type CliDeps = {
   models?: MutableModels
   storePath?: string
+  settingsPath?: string
   stdout?: (text: string) => void
   stderr?: (text: string) => void
 }
@@ -91,16 +91,6 @@ function resolveStorePath(flags: Map<string, string | true>, deps: CliDeps): str
   return defaultStorePath()
 }
 
-async function readHeader(file: string): Promise<{ parentSession?: string } | null> {
-  try {
-    const first = (await readFile(file, 'utf8')).split('\n')[0] ?? ''
-    if (first.trim() === '') return null
-    return JSON.parse(first) as { parentSession?: string }
-  } catch {
-    return null
-  }
-}
-
 async function runSubmit(
   args: string[],
   deps: CliDeps,
@@ -124,11 +114,11 @@ async function runSubmit(
   const models = deps.models ?? createServiceModels()
   const provider = flags.get('--provider')
   const modelId = flags.get('--model')
-  const model = resolveModel(
-    models,
-    typeof provider === 'string' ? provider : undefined,
-    typeof modelId === 'string' ? modelId : undefined,
-  )
+  const model = resolveModel(models, {
+    providerId: typeof provider === 'string' ? provider : undefined,
+    modelId: typeof modelId === 'string' ? modelId : undefined,
+    settingsPath: deps.settingsPath,
+  })
   const store = await HandoffStore.open({ models, storePath: resolveStorePath(flags, deps) })
   try {
     const { id, conversationId } = await store.submit({
@@ -148,7 +138,7 @@ async function runSubmit(
       if (settled.detail) err(settled.detail)
       return 1
     }
-    const chain = await collectSessionChain(resolvedSession, readHeader)
+    const chain = await collectSessionChain(resolvedSession, readSessionHeader)
     const prompt = finalizePrompt(settled.text, sessionHistorySection(chain))
     out(flags.has('--json') ? JSON.stringify({ id, conversationId, text: prompt }) : prompt)
     return 0

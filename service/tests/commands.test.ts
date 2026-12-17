@@ -51,10 +51,20 @@ async function writeSessionFile(
   return file
 }
 
+async function writeSettings(dir: string, body: string): Promise<string> {
+  const settingsPath = join(dir, 'settings.json')
+  await writeFile(settingsPath, body)
+  return settingsPath
+}
+
 async function setup() {
   const dir = await mkdtemp(join(tmpdir(), 'handoff-commands-'))
   const storePath = join(dir, 'handoff.sqlite')
-  return { dir, storePath }
+  const settingsPath = await writeSettings(
+    dir,
+    JSON.stringify({ defaultProvider: 'faux', defaultModel: 'faux-1' }),
+  )
+  return { dir, storePath, settingsPath }
 }
 
 test('handoffRequestId is stable for the same inputs', () => {
@@ -83,7 +93,7 @@ test('handoffRequestId changes when the goal changes', () => {
 })
 
 test('submit prints the generated text plus a session history section', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     const parent = await writeSessionFile(dir, 'parent.jsonl')
@@ -92,7 +102,7 @@ test('submit prints the generated text plus a session history section', async ()
     const cap = capture()
     const code = await runCli(
       ['submit', '--session', child, '--goal', 'do the thing', '--provider', 'faux'],
-      { models, storePath, ...cap.deps },
+      { models, storePath, settingsPath, ...cap.deps },
     )
     assert.equal(code, 0)
     const text = cap.stdout.join('\n')
@@ -104,8 +114,75 @@ test('submit prints the generated text plus a session history section', async ()
   }
 })
 
-test('submit --detach prints JSON with numeric id and conversationId', async () => {
+test('submit uses the injected settings provider/model without --provider/--model', async () => {
+  const { dir, storePath, settingsPath } = await setup()
+  const { faux, models } = testModels()
+  try {
+    const session = await writeSessionFile(dir, 's.jsonl')
+    faux.setResponses([fauxAssistantMessage('SETTINGS MODEL PROMPT')])
+    const cap = capture()
+    const code = await runCli(['submit', '--session', session, '--goal', 'settings'], {
+      models,
+      storePath,
+      settingsPath,
+      ...cap.deps,
+    })
+    assert.equal(code, 0)
+    assert.match(cap.stdout.join('\n'), /SETTINGS MODEL PROMPT/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('submit without a resolvable model errors naming --model and the settings path', async () => {
   const { dir, storePath } = await setup()
+  const { models } = testModels()
+  try {
+    const session = await writeSessionFile(dir, 's.jsonl')
+    const missingSettingsPath = join(dir, 'no-such-settings.json')
+    const cap = capture()
+    const code = await runCli(['submit', '--session', session, '--goal', 'no model'], {
+      models,
+      storePath,
+      settingsPath: missingSettingsPath,
+      ...cap.deps,
+    })
+    assert.equal(code, 1)
+    const errText = cap.stderr.join('\n')
+    assert.ok(errText.includes('--model'), 'stderr names --model')
+    assert.ok(errText.includes(missingSettingsPath), 'stderr names the settings path')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('submit with an unknown settings model errors listing the supported models', async () => {
+  const { dir, storePath } = await setup()
+  const { models } = testModels()
+  try {
+    const session = await writeSessionFile(dir, 's.jsonl')
+    const settingsPath = await writeSettings(
+      dir,
+      JSON.stringify({ defaultProvider: 'faux', defaultModel: 'faux-9' }),
+    )
+    const cap = capture()
+    const code = await runCli(['submit', '--session', session, '--goal', 'bad model'], {
+      models,
+      storePath,
+      settingsPath,
+      ...cap.deps,
+    })
+    assert.equal(code, 1)
+    const errText = cap.stderr.join('\n')
+    assert.ok(errText.includes('faux-9'), 'stderr names the unknown model')
+    assert.ok(errText.includes('faux-1'), 'stderr lists the supported model')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('submit --detach prints JSON with numeric id and conversationId', async () => {
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     const session = await writeSessionFile(dir, 's.jsonl')
@@ -113,7 +190,7 @@ test('submit --detach prints JSON with numeric id and conversationId', async () 
     const cap = capture()
     const code = await runCli(
       ['submit', '--session', session, '--goal', 'later', '--provider', 'faux', '--detach'],
-      { models, storePath, ...cap.deps },
+      { models, storePath, settingsPath, ...cap.deps },
     )
     assert.equal(code, 0)
     const parsed = JSON.parse(cap.stdout.join('\n')) as { id: unknown; conversationId: unknown }
@@ -125,7 +202,7 @@ test('submit --detach prints JSON with numeric id and conversationId', async () 
 })
 
 test('list shows the submitted item as done with the goal', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     const session = await writeSessionFile(dir, 's.jsonl')
@@ -133,7 +210,7 @@ test('list shows the submitted item as done with the goal', async () => {
     const submitCap = capture()
     const submitCode = await runCli(
       ['submit', '--session', session, '--goal', 'list-goal-123', '--provider', 'faux'],
-      { models, storePath, ...submitCap.deps },
+      { models, storePath, settingsPath, ...submitCap.deps },
     )
     assert.equal(submitCode, 0)
     const listCap = capture()
@@ -148,7 +225,7 @@ test('list shows the submitted item as done with the goal', async () => {
 })
 
 test('result prints the text; unknown id exits 2', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     const session = await writeSessionFile(dir, 's.jsonl')
@@ -156,7 +233,7 @@ test('result prints the text; unknown id exits 2', async () => {
     const detachCap = capture()
     const detachCode = await runCli(
       ['submit', '--session', session, '--goal', 'fetch me', '--provider', 'faux', '--detach'],
-      { models, storePath, ...detachCap.deps },
+      { models, storePath, settingsPath, ...detachCap.deps },
     )
     assert.equal(detachCode, 0)
     const { conversationId } = JSON.parse(detachCap.stdout.join('\n')) as {
@@ -231,7 +308,7 @@ test('session fixture helper writes a readable header', async () => {
 })
 
 test('submit unanswered prints reason and detail on stderr', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     faux.setResponses([
@@ -243,7 +320,7 @@ test('submit unanswered prints reason and detail on stderr', async () => {
     const cap = capture()
     const code = await runCli(
       ['submit', '--session', session, '--goal', 'failing goal', '--provider', 'faux'],
-      { models, storePath, ...cap.deps },
+      { models, storePath, settingsPath, ...cap.deps },
     )
     assert.equal(code, 1)
     const errText = cap.stderr.join('\n')
@@ -255,7 +332,7 @@ test('submit unanswered prints reason and detail on stderr', async () => {
 })
 
 test('result unanswered prints reason and detail on stderr', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     faux.setResponses([
@@ -276,7 +353,7 @@ test('result unanswered prints reason and detail on stderr', async () => {
         'faux',
         '--detach',
       ],
-      { models, storePath, ...detachCap.deps },
+      { models, storePath, settingsPath, ...detachCap.deps },
     )
     assert.equal(detachCode, 0)
     const { conversationId } = JSON.parse(detachCap.stdout.join('\n')) as {
@@ -301,7 +378,7 @@ test('result unanswered prints reason and detail on stderr', async () => {
 })
 
 test('result <id> -h still executes result instead of printing help', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     const session = await writeSessionFile(dir, 's.jsonl')
@@ -309,7 +386,7 @@ test('result <id> -h still executes result instead of printing help', async () =
     const detachCap = capture()
     const detachCode = await runCli(
       ['submit', '--session', session, '--goal', 'dash h', '--provider', 'faux', '--detach'],
-      { models, storePath, ...detachCap.deps },
+      { models, storePath, settingsPath, ...detachCap.deps },
     )
     assert.equal(detachCode, 0)
     const { conversationId } = JSON.parse(detachCap.stdout.join('\n')) as {
@@ -331,7 +408,7 @@ test('result <id> -h still executes result instead of printing help', async () =
 })
 
 test('submit without --goal succeeds and prints the history footer', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     const parent = await writeSessionFile(dir, 'parent.jsonl')
@@ -341,6 +418,7 @@ test('submit without --goal succeeds and prints the history footer', async () =>
     const code = await runCli(['submit', '--session', child, '--provider', 'faux'], {
       models,
       storePath,
+      settingsPath,
       ...cap.deps,
     })
     assert.equal(code, 0)
@@ -354,7 +432,7 @@ test('submit without --goal succeeds and prints the history footer', async () =>
 })
 
 test('whitespace-only --goal behaves like no goal', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     const session = await writeSessionFile(dir, 's.jsonl')
@@ -362,7 +440,7 @@ test('whitespace-only --goal behaves like no goal', async () => {
     const cap = capture()
     const code = await runCli(
       ['submit', '--session', session, '--goal', '   ', '--provider', 'faux'],
-      { models, storePath, ...cap.deps },
+      { models, storePath, settingsPath, ...cap.deps },
     )
     assert.equal(code, 0)
     assert.match(cap.stdout.join('\n'), /WS GOAL PROMPT/)
@@ -377,7 +455,7 @@ test('whitespace-only --goal behaves like no goal', async () => {
 })
 
 test('list shows (no goal) for a no-goal submission and JSON keeps empty string', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     const session = await writeSessionFile(dir, 's.jsonl')
@@ -387,6 +465,7 @@ test('list shows (no goal) for a no-goal submission and JSON keeps empty string'
       await runCli(['submit', '--session', session, '--provider', 'faux'], {
         models,
         storePath,
+        settingsPath,
         ...submitCap.deps,
       }),
       0,
@@ -405,7 +484,7 @@ test('list shows (no goal) for a no-goal submission and JSON keeps empty string'
 })
 
 test('no-goal and with-goal submissions on the same session produce different entries', async () => {
-  const { dir, storePath } = await setup()
+  const { dir, storePath, settingsPath } = await setup()
   const { faux, models } = testModels()
   try {
     const session = await writeSessionFile(dir, 's.jsonl')
@@ -415,6 +494,7 @@ test('no-goal and with-goal submissions on the same session produce different en
       await runCli(['submit', '--session', session, '--provider', 'faux', '--detach'], {
         models,
         storePath,
+        settingsPath,
         ...firstCap.deps,
       }),
       0,
@@ -423,7 +503,7 @@ test('no-goal and with-goal submissions on the same session produce different en
     assert.equal(
       await runCli(
         ['submit', '--session', session, '--goal', 'a goal', '--provider', 'faux', '--detach'],
-        { models, storePath, ...secondCap.deps },
+        { models, storePath, settingsPath, ...secondCap.deps },
       ),
       0,
     )

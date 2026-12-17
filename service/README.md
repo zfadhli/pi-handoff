@@ -5,7 +5,7 @@ Headless, durable handoff prompt generation that survives the pi process exiting
 ## Requirements
 
 - Node >= 22.19 (`bin/pi-handoff.mjs` re-execs with `--experimental-strip-types` on runtimes without native type stripping).
-- pi 1.0 credentials at `~/.pi/agent/auth.json`.
+- pi 1.10 credentials at `~/.pi/agent/auth.json`.
 
 ## Install / run
 
@@ -18,11 +18,15 @@ npm run cli -- <command>
 
 ## Credentials
 
-Models come from `~/.pi/agent/auth.json` (override with `PI_AUTH_FILE`). Built-in providers are `deepseek` and `opencode-go` (default `opencode-go`); both read `~/.pi/agent/auth.json`, and the `x-opencode-session` header opencode-go requires is supplied automatically per store. Override per call with `--provider`/`--model`. Requesting any other provider fails with a clear `Unknown provider` error.
+Models authenticate via `~/.pi/agent/auth.json` (override with `PI_AUTH_FILE`). Built-in providers are `deepseek` and `opencode-go`; both read `~/.pi/agent/auth.json`, and the `x-opencode-session` header opencode-go requires is supplied automatically per store. Requesting any other provider fails with a clear `Unknown provider` error.
+
+## Default model
+
+The default model is pi's active model: `defaultProvider`/`defaultModel` from pi's `settings.json`, the same file pi writes on every model switch. The settings path is `PI_SETTINGS_FILE` when set, otherwise `<PI_CODING_AGENT_DIR>/settings.json`, falling back to `~/.pi/agent/settings.json`. `--provider`/`--model` override the settings values field by field (a missing `defaultModel` is not filled from the model catalog; `submit` fails with an error naming `--model` and the settings path). Explicit values are validated against the registered providers and their models.
 
 ## Storage
 
-SQLite at `~/.pi/agent/handoff.sqlite` (override per command with `--store <path>`). One process owns the database at a time. If the process dies mid-generation, reopen against the same store and run `resume` to re-drive pending conversations.
+SQLite at `~/.pi/agent/handoff.sqlite` (override per command with `--store <path>`). One process owns the database at a time. If the process dies mid-generation, reopen against the same store and run `resume` to re-drive pending conversations. The store schema migrates one-way v1 to v3 when opened by this CLI; a 1.0-based `pi-handoff` cannot open the migrated store afterwards (`Durable SQLite schema version 3 is newer than supported version 1`).
 
 ## Command reference
 
@@ -37,7 +41,7 @@ node bin/pi-handoff.mjs submit --session /path/to/session.jsonl
 node bin/pi-handoff.mjs submit --session /path/to/session.jsonl --goal "Port the auth flow" --detach
 
 # Detach with explicit provider/model, custom store, JSON wait output.
-node bin/pi-handoff.mjs submit --session sess.jsonl --goal "Fix flaky test" --provider deepseek --model deepseek-chat --store ~/handoff.sqlite --json
+node bin/pi-handoff.mjs submit --session sess.jsonl --goal "Fix flaky test" --provider deepseek --model deepseek-v4-pro --store ~/handoff.sqlite --json
 
 # Fetch a finished prompt by conversation id (from --detach output or list).
 node bin/pi-handoff.mjs result 1
@@ -70,4 +74,4 @@ The session JSONL is parsed with the compaction-aware parser (`session-context.t
 - Generate-only: no session creation, no `handoff` audit entry — copy the prompt into the new session yourself.
 - No TUI/editor review step; what the model returns is what you get.
 - Images in session content are ignored (text, thinking, and tool-call blocks only).
-- Providers: built-ins are `deepseek` and `opencode-go` (default `opencode-go`); `x-opencode-session` is supplied automatically, `--provider`/`--model` override.
+- Providers: built-ins are `deepseek` and `opencode-go`; the default model is pi's active model from `settings.json`, and `--provider`/`--model` override it.

@@ -1,5 +1,4 @@
-import type { Context } from '@earendil-works/chord'
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT, type Context } from '@earendil-works/chord/context'
 import type { MutableModels } from '@earendil-works/pi-ai/models'
 import { randomUUID } from 'node:crypto'
 import {
@@ -184,8 +183,11 @@ export class HandoffStore {
     const conversation = await this.harness.conversation(settled.conversationId, this.context)
     if (conversation === undefined)
       throw new Error(`unknown conversation for submission: ${String(id)}`)
+    const answer = settled.answer
+    if (answer === undefined)
+      throw new Error(`settled submission has no answer entry: ${String(id)}`)
     const entry = await conversation.commit(
-      (tx) => tx.entry(AssistantEntry, settled.answer),
+      (tx) => tx.entry(AssistantEntry, answer),
       this.context,
     )
     if (entry === undefined) throw new Error(`answer entry not found for submission: ${String(id)}`)
