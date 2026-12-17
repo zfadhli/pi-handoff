@@ -20,7 +20,7 @@ pi install git:github.com/zfadhli/pi-handoff
 Pin a tag or commit for reproducible installs:
 
 ```bash
-pi install git:github.com/zfadhli/pi-handoff@v0.2.0
+pi install git:github.com/zfadhli/pi-handoff@v0.3.0
 ```
 
 Or clone and install locally:
@@ -32,7 +32,7 @@ pi install /path/to/pi-handoff
 
 Not published to npm.
 
-Requires pi >= 1.0.0.
+Requires pi >= 1.10.0.
 
 ## Usage
 
@@ -57,9 +57,9 @@ Use `pi --session <path>` to review any session if needed.
 
 | Step | Implementation |
 |---|---|
-| Branch context | `sessionManager.buildContextEntries()` + `sessionEntryToContextMessages()`, so a compacted session hands off real context rather than only post-compaction entries. |
+| Branch context | `sessionManager.buildSessionProjection().messages`, so context edits and compaction are honored rather than stale branch entries. |
 | Prompt generation | `ctx.modelRegistry.complete()` with the active model, abortable via the loader's signal. |
-| Session chain | Each session file's header is read with `pi.exec('head', ['-1', file])`; ancestors are walked via `parentSession` with cycle protection. |
+| Session chain | Each session file's header is read with `node:fs`; ancestors are walked via `parentSession` with cycle protection. |
 | Session creation | `ctx.newSession({ parentSession, setup })` + `sessionManager.appendCustomMessageEntry('handoff', prompt, true, { goal })` in `setup`, so the handoff is visible in-context content before the new session renders. `withSession` only notifies. |
 
 > [!IMPORTANT]

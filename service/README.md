@@ -64,7 +64,7 @@ Exit codes: `0` on success; `submit` exits `1` when the generation settles unans
 
 ## How it works
 
-The session JSONL is parsed with the compaction-aware parser (`session-context.ts`): only the active branch path is kept, post-compaction entries plus the compaction summary are used, and content blocks are rendered to text the same way pi serializes conversations. The transcript and an optional goal are assembled into a generation request from the shared prompt builder (`handoffGeneration` in `../logic.ts`): with a goal the prompt states the next task, without one it uses a context-only template. Generation runs as a durable task in the SQLite-backed harness. Each conversation commits a `handoff.request` entry with the session file, goal, and timestamp, so `list` and `result` work after the store is reopened.
+The session JSONL is parsed with the compaction-aware parser (`session-context.ts`): only the active branch path is kept, post-compaction entries plus the compaction summary are used, and content blocks are rendered to text the same way pi 1.10 serializes conversations (thinking blocks omitted, surrogate-safe tool-result truncation, bash truncation notes). The transcript and an optional goal are assembled into a generation request from the shared prompt builder (`handoffGeneration` in `../logic.ts`): with a goal the prompt states the next task, without one it uses a context-only template. Generation runs as a durable task in the SQLite-backed harness. Each conversation commits a `handoff.request` entry with the session file, goal, and timestamp, so `list` and `result` work after the store is reopened.
 
 > [!NOTE]
 > `submit` is idempotent per session path + session leaf + goal, including across restarts: resubmitting the same triple returns the existing conversation instead of generating twice (the sha256 `requestId` index lives in the durable `handoff.request` entries, and `list` pages through every conversation regardless of count). Appending turns to a session changes its leaf id, so the next `submit` is a new request instead of returning a stale prompt.
@@ -73,5 +73,5 @@ The session JSONL is parsed with the compaction-aware parser (`session-context.t
 
 - Generate-only: no session creation, no `handoff` audit entry — copy the prompt into the new session yourself.
 - No TUI/editor review step; what the model returns is what you get.
-- Images in session content are ignored (text, thinking, and tool-call blocks only).
+- Images in session content are ignored (text and tool-call blocks only; thinking is omitted, matching pi 1.10 serialization).
 - Providers: built-ins are `deepseek` and `opencode-go`; the default model is pi's active model from `settings.json`, and `--provider`/`--model` override it.
